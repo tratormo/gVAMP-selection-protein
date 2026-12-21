@@ -1,0 +1,9 @@
+{
+    "max_depth": [2, 3],
+    "min_child_weight": [10, 100],
+    "learning_rate": [0.1],
+    "subsample": [0.8],
+    "lambda": [1, 10],
+    "alpha": [0, 1],
+    "gamma": [0, 0.1]
+}

@@ -1,0 +1,14 @@
+6a6108dfb1e6e5cb9303496fe1f30bbf  annotation/demo_genes.gtf
+16a78c8c24b5027407a0056e7866a8e1  cov/covariates.cov
+58b0aa6129c53c7ba43fb2f92b2ef216  geno/dense.bed
+7c766e5aaeedd64c22f92cbf933fa39b  geno/dense.bim
+400e7fdc96a99db1f6d2fa459772ee0e  geno/dense.fam
+e3957ec1902d3f5457a37a5a36d12320  geno/reduced.bed
+373bf0e2af8a80c08e6a8affedb554d1  geno/reduced.bim
+400e7fdc96a99db1f6d2fa459772ee0e  geno/reduced.fam
+233f9a20691c23918cd522cd19251c66  phen/prota.phen
+b54da9a0a9a50027230a5539ee1cf548  phen/protb.phen
+8458b0493ebf326138c9a724f8269934  phen/protc.phen
+71c5c938214bc32155f900734dd59cb1  truth/causal_variants.tsv
+286a82a99efd0512942cd3522e66d2bc  truth/genes.tsv
+64f6309eb198e5ca9f252f38432d3abf  truth/true_signal.tsv

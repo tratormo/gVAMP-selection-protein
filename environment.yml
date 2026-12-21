@@ -1,0 +1,27 @@
+# Conda environment with everything the pipeline and the demo need except the optional Kumo model
+# (see downstream/kumo/README.md for that).
+#   conda env create -f environment.yml && conda activate gvamp-selection
+name: gvamp-selection
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  # build tools for the C++ programs (solver, block decomposition, genotype-class encoder)
+  - cxx-compiler
+  - make
+  - openmpi=4.1    # the version line of the manuscript runs; the job scripts select its MPI-IO component (romio321)
+  - boost-cpp
+  - eigen
+  # genotype tools
+  - plink      # PLINK 1.9
+  - plink2     # PLINK 2.0
+  # Python
+  - python=3.12
+  - numpy
+  - pandas
+  - scikit-learn=1.8.0
+  - xgboost=3.2.0     # the version of the manuscript runs
+  - matplotlib-base
+  - pip
+  - pip:
+      - bed-reader

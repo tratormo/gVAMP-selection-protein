@@ -1,0 +1,33 @@
+#!/bin/bash
+# =============================================================================
+# srun stand-in for machines without SLURM (see tools/local_slurm/README.md).
+#
+#   srun -n 4 program args...   ->   mpirun -n 4 program args...
+#   srun program args...        ->   mpirun -n $SLURM_NTASKS program args...   (1 if not set)
+#
+# The MPI launcher can be changed with GVAMP_LOCAL_MPIRUN (default: "mpirun --oversubscribe --bind-to none", the
+# options of Open MPI that allow more processes than cores).
+# =============================================================================
+set -u
+n=${SLURM_NTASKS:-1}
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -n|--ntasks)   n=$2; shift 2 ;;
+        --ntasks=*)    n=${1#*=}; shift ;;
+        -n*)           n=${1#-n}; shift ;;
+        --)            shift; break ;;
+        --*=*)         shift ;;                   # other SLURM options: ignored
+        -*)            echo "srun (local): option $1 is not supported by the stand-in" >&2; exit 1 ;;
+        *)             break ;;
+    esac
+done
+[[ $# -ge 1 ]] || { echo "srun (local): no program given" >&2; exit 1; }
+if [[ "$(id -u)" == "0" ]]; then      # Open MPI refuses to start as root (e.g. in a container) without these two
+    export OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
+fi
+# Idle OpenMP threads of GCC's runtime spin only briefly before they sleep. With the default (a long spin), a run
+# with more threads than cores, e.g. two MPI processes with two threads each on two cores, takes many times longer;
+# with free cores the short spin costs about a tenth. The results do not depend on this setting.
+if [[ -z "${OMP_WAIT_POLICY:-}" ]]; then export GOMP_SPINCOUNT=${GOMP_SPINCOUNT:-1000}; fi
+launcher=${GVAMP_LOCAL_MPIRUN:-mpirun --oversubscribe --bind-to none}
+exec $launcher -n "$n" "$@"

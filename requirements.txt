@@ -1,0 +1,9 @@
+# Python packages of the pipeline and the XGBoost step, for an installation without conda
+# (python -m venv <folder>; <folder>/bin/pip install -r requirements.txt). The compiler, MPI, Boost, Eigen and the
+# two PLINK programs then come from your system or its environment modules (README, cluster recipe).
+numpy
+pandas
+matplotlib
+scikit-learn==1.8.0
+xgboost==3.2.0
+bed-reader

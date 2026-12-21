@@ -1,0 +1,115 @@
+#!/bin/bash
+# =============================================================================
+# sbatch stand-in for machines without SLURM (see tools/local_slurm/README.md).
+#
+# Runs the job script at once, in the foreground, and returns when it has finished. This lets pipeline/wrapper.sh
+# run unchanged on a workstation: every "submitted" job has already ended when the wrapper goes on to the next one,
+# so the order of the wrapper is the order of execution.
+#
+# Understood: --parsable, --output, --error, --export, --ntasks/-n, --cpus-per-task/-c, --job-name/-J,
+#             --dependency (afterok, afterany), --chdir/-D. Accepted and ignored: every other option (memory, time, partition, ...).
+# Not supported: --wrap, --array, job scripts read from standard input.
+#
+# Differences from SLURM: the job sees the caller's environment plus the variables of --export (so an active conda
+# environment stays active); "#SBATCH" lines in the script are ignored; a job whose dependency failed is not run.
+# =============================================================================
+set -u
+state=${GVAMP_LOCAL_STATE:-${TMPDIR:-/tmp}/gvamp_local_slurm_$(id -u)}
+mkdir -p "$state" || { echo "sbatch (local): cannot create $state" >&2; exit 1; }
+
+parsable=0; out=""; err=""; export_spec=""; ntasks=1; name=""; dep=""; chdir=""; cpus=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --parsable)       parsable=1 ;;
+        --output=*)       out=${1#*=} ;;
+        --error=*)        err=${1#*=} ;;
+        --export=*)       export_spec=${1#*=} ;;
+        --ntasks=*)       ntasks=${1#*=} ;;
+        --job-name=*)     name=${1#*=} ;;
+        --dependency=*)   dep=${1#*=} ;;
+        --chdir=*)        chdir=${1#*=} ;;
+        --cpus-per-task=*) cpus=${1#*=} ;;
+        -o|-e|-n|-J|-d|-D|-c)
+            [[ $# -ge 2 ]] || { echo "sbatch (local): option $1 needs a value" >&2; exit 1; }
+            case "$1" in -o) out=$2 ;; -e) err=$2 ;; -n) ntasks=$2 ;; -J) name=$2 ;; -d) dep=$2 ;; -D) chdir=$2 ;; -c) cpus=$2 ;; esac
+            shift ;;
+        --wrap|--wrap=*|--array|--array=*|-a)
+            echo "sbatch (local): $1 is not supported by the stand-in" >&2; exit 1 ;;
+        --)               shift; break ;;
+        --*=*|--*)        ;;                      # resources, reservation, exclude, ...: ignored
+        -*)               echo "sbatch (local): short option $1 is not supported; use the long form" >&2; exit 1 ;;
+        *)                break ;;
+    esac
+    shift
+done
+[[ $# -ge 1 ]] || { echo "sbatch (local): no job script given" >&2; exit 1; }
+script=$1; shift
+[[ -f "$script" ]] || { echo "sbatch (local): job script not found: $script" >&2; exit 1; }
+
+# job number: one counter per state folder
+last=$(cat "$state/last_id" 2>/dev/null || echo 0)
+id=$((last + 1)); echo "$id" > "$state/last_id"
+[[ -n "$name" ]] || name=$(basename "$script")
+
+out=${out:-slurm-%j.out}
+out=${out//%j/$id}; out=${out//%x/$name}
+if [[ -n "$err" ]]; then err=${err//%j/$id}; err=${err//%x/$name}; fi
+mkdir -p "$(dirname "$out")"; [[ -z "$err" ]] || mkdir -p "$(dirname "$err")"
+
+# afterok: a job that depends on a failed job is not run (SLURM would leave it pending for ever).
+# afterany and the other kinds: the job runs whatever became of the jobs it waits for.
+dep_failed=""
+if [[ -n "$dep" ]]; then
+    for item in $(echo "$dep" | tr ',?' '  '); do
+        [[ "${item%%:*}" == afterok ]] || continue
+        for d in $(echo "${item#*:}" | tr ':' ' '); do
+            [[ "$d" =~ ^[0-9]+$ ]] || continue
+            rc=$(cat "$state/$d.rc" 2>/dev/null || echo unknown)
+            [[ "$rc" == "0" ]] || dep_failed="$dep_failed $d(exit $rc)"
+        done
+    done
+fi
+if [[ -n "$dep_failed" ]]; then
+    echo "not run: job(s)$dep_failed did not finish successfully" > "$out"
+    echo 99 > "$state/$id.rc"
+    echo "[local] job $id ($name) NOT RUN: it depends on$dep_failed" >&2
+    [[ $parsable == 1 ]] && echo "$id" || echo "Submitted batch job $id"
+    exit 0
+fi
+
+# variables for the job: --export=NONE,A=1,B=2 / ALL,A=1 / A=1,B=2 (values hold no commas, as with SLURM)
+env_args=()
+if [[ -n "$export_spec" ]]; then
+    IFS=',' read -r -a parts <<< "$export_spec"
+    for p in "${parts[@]}"; do
+        case "$p" in NONE|ALL|NIL|"") ;; *=*) env_args+=("$p") ;; *) ;; esac
+    done
+fi
+
+echo "[local] job $id ($name) started $(date +%H:%M:%S); log: $out" >&2
+t0=$SECONDS
+(
+    [[ -z "$chdir" ]] || cd "$chdir" || exit 1
+    if [[ -n "$err" ]]; then
+        env ${env_args[@]+"${env_args[@]}"} SLURM_JOB_ID="$id" SLURM_JOB_NAME="$name" SLURM_NTASKS="$ntasks" \
+            SLURM_JOB_NUM_NODES=1 ${cpus:+SLURM_CPUS_PER_TASK=$cpus} GVAMP_LOCAL_RUN=1 bash "$script" "$@" > "$out" 2> "$err" < /dev/null
+    else
+        env ${env_args[@]+"${env_args[@]}"} SLURM_JOB_ID="$id" SLURM_JOB_NAME="$name" SLURM_NTASKS="$ntasks" \
+            SLURM_JOB_NUM_NODES=1 ${cpus:+SLURM_CPUS_PER_TASK=$cpus} GVAMP_LOCAL_RUN=1 bash "$script" "$@" > "$out" 2>&1 < /dev/null
+    fi
+)
+rc=$?
+echo "$rc" > "$state/$id.rc"
+if [[ $rc -eq 0 ]]; then
+    echo "[local] job $id ($name) finished in $((SECONDS - t0)) s" >&2
+else
+    echo "[local] job $id ($name) FAILED with exit code $rc after $((SECONDS - t0)) s; see $out" >&2
+    [[ -z "$err" ]] || echo "[local]   and $err" >&2
+    if grep -qs "Illegal instruction" "$out" ${err:+"$err"}; then
+        echo "[local]   'Illegal instruction': the programs in bin/ were built for another processor type than this" >&2
+        echo "[local]   machine's. Build them here (make clean; make -j3), or run on the kind of node they were built on." >&2
+    fi
+fi
+# like sbatch, report the job number; a failed job shows up through the jobs that depend on it and in the logs
+[[ $parsable == 1 ]] && echo "$id" || echo "Submitted batch job $id"
+exit 0

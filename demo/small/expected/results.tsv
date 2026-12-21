@@ -1,0 +1,4 @@
+trait	budget_percent	regions	reduced_variants	dense_variants	planted	planted_selected	stage1_test_r2	stage2_test_r2	xgboost_test_r2	ceiling_test_r2	stage1_solver_r2	stage2_solver_r2	stage2_val_r2	xgboost_val_r2	stage2_chosen	xgboost_chosen
+prota	10	4	123	800	5	5	0.5606	0.5784	0.6025	0.6276	0.5620	0.5798	0.5107	0.5184	yes	yes
+protb	10	4	102	773	3	3	0.2314	0.3029	0.4651	0.5226	0.2339	0.3053	0.4121	0.5222	yes	yes
+protc	10	5	117	819	3	3	0.2655	0.2549	0.4361	0.5121	0.2680	0.2574	0.1676	0.3330	yes	yes
